@@ -1,0 +1,14 @@
+# 统一按 LF 存储，避免 Windows 下 CRLF 造成的整文件 diff
+* text=auto eol=lf
+
+# 二进制文件不做换行转换
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.psd binary
+*.zip binary
+*.ico binary
+*.woff binary
+*.woff2 binary

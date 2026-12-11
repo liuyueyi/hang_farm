@@ -1,0 +1,1125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>2.5D 像素牧场放置 + 天气粒子 + 存档导入导出 (Phaser 3)</title>
+  <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
+  <style>
+    * { box-sizing: border-box; user-select: none; }
+    body {
+      margin: 0; background: #1e272e; color: #f5f6fa;
+      font-family: "Courier New", Courier, monospace;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      height: 100vh; overflow: hidden;
+    }
+    #game-wrapper { position: relative; border: 4px solid #485460; border-radius: 8px; box-shadow: 0 12px 32px rgba(0,0,0,0.65); }
+    #hud {
+      position: absolute; top: 10px; left: 10px; right: 10px;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      pointer-events: none; gap: 8px;
+    }
+    .panel {
+      background: rgba(30, 39, 46, 0.92); border: 2px solid #808e9b;
+      padding: 7px 11px; border-radius: 6px; pointer-events: auto;
+    }
+    .inv-row { display: flex; gap: 7px; margin-top: 4px; font-size: 11px; align-items: center; flex-wrap: wrap; }
+    .mini-btn {
+      padding: 2px 6px; font-size: 11px; border-width: 1px; background: #4bcffa; border-color: #82ccdd; color: #1e272e;
+    }
+    .prestige-btn { background: #a55eea; border-color: #d1a3ff; color: #ffffff; }
+    .prestige-btn:hover { background: #8854d0; }
+    .save-btn { background: #70a1ff; border-color: #a4b0be; color: #1e272e; }
+    #orders-panel { width: 225px; font-size: 11px; }
+    .order-item {
+      background: #1e272e; border: 1px solid #57606f; border-radius: 4px;
+      padding: 5px 6px; margin-top: 5px; display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    }
+    .claim-btn { padding: 3px 6px; font-size: 10px; background: #2ed573; border-color: #7bed9f; color: #1e272e; }
+    #controls {
+      position: absolute; bottom: 10px; left: 10px; right: 10px;
+      display: flex; gap: 6px; justify-content: center; flex-wrap: wrap;
+    }
+    button {
+      background: #ffa801; color: #1e272e; border: 2px solid #ffd32a;
+      padding: 6px 9px; font-weight: bold; font-family: inherit; cursor: pointer;
+      border-radius: 4px; transition: transform 0.08s; font-size: 11px;
+    }
+    button:hover { background: #ffc048; }
+    button:active { transform: scale(0.95); }
+    button:disabled { background: #485460; border-color: #808e9b; color: #808e9b; cursor: not-allowed; }
+    .modal-backdrop {
+      display: none; position: absolute; inset: 0; background: rgba(0,0,0,0.78);
+      align-items: center; justify-content: center; z-index: 30;
+    }
+    .modal-box {
+      background: #2f3640; border: 3px solid #fbc531; padding: 18px 24px;
+      border-radius: 8px; text-align: center; max-width: 450px; width: 92%;
+    }
+    .perk-card {
+      background: #1e272e; border: 2px solid #57606f; border-radius: 6px;
+      padding: 10px 12px; margin: 8px 0; display: flex; justify-content: space-between;
+      align-items: center; text-align: left; gap: 10px;
+    }
+    .perk-title { font-weight: bold; color: #ffeaa7; font-size: 13px; }
+    .perk-desc { font-size: 11px; color: #ced6e0; margin-top: 2px; }
+    textarea {
+      width: 100%; height: 140px; background: #1e272e; color: #f5f6fa;
+      border: 2px solid #57606f; border-radius: 4px; padding: 8px;
+      font-family: "Courier New", Courier, monospace; font-size: 11px;
+      resize: none; user-select: text; margin: 8px 0;
+    }
+    .status-msg { font-size: 11px; min-height: 16px; color: #7bed9f; margin-bottom: 6px; }
+  </style>
+</head>
+<body>
+
+<div id="game-wrapper">
+  <div id="hud">
+    <div class="panel">
+      <div>
+        💰 金币: <strong id="ui-gold">0</strong> &nbsp;|&nbsp;
+        ⚡ 产能: <span id="ui-cps">0</span>/s &nbsp;|&nbsp;
+        ⭐ 星光: <strong id="ui-stars" style="color:#d1a3ff;">0</strong>
+      </div>
+      <div style="margin-top:3px;font-size:12px;">
+        <span id="ui-weather">☀️ 晴朗</span> &nbsp;|&nbsp; 切换倒计时: <span id="ui-weather-timer">45s</span>
+      </div>
+      <div class="inv-row">
+        <span>🌾 小麦: <strong id="ui-wheat">0</strong></span>
+        <button class="mini-btn" onclick="sellRaw('wheat', 5)">卖5小麦</button>
+        <span>🧶 羊毛: <strong id="ui-wool">0</strong></span>
+        <button class="mini-btn" onclick="sellRaw('wool', 3)">卖3羊毛</button>
+        <button class="mini-btn prestige-btn" id="btn-open-prestige">🎪 丰收庆典</button>
+        <button class="mini-btn save-btn" id="btn-open-save">💾 存档</button>
+      </div>
+    </div>
+
+    <div class="panel" id="orders-panel">
+      <div style="font-weight:bold;color:#ffeaa7;">📜 牧场订单</div>
+      <div id="orders-list"></div>
+    </div>
+  </div>
+
+  <div id="controls">
+    <button id="btn-add-plot">扩建农田</button>
+    <button id="btn-hire-sprite">雇佣精灵</button>
+    <button id="btn-add-sheep">购买小羊</button>
+    <button id="btn-build-bakery">建面包坊</button>
+    <button id="btn-build-loom">建织布坊</button>
+    <button id="btn-upgrade-speed">工具升级</button>
+  </div>
+
+  <!-- 离线收益弹窗 -->
+  <div id="offline-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <h3 style="margin-top:0;color:#fbc531;">🌙 离线牧场与工坊结算</h3>
+      <p id="offline-text" style="line-height:1.6;font-size:13px;"></p>
+      <button onclick="document.getElementById('offline-modal').style.display='none'">开心收下</button>
+    </div>
+  </div>
+
+  <!-- 丰收庆典（转生与永久天赋）弹窗 -->
+  <div id="prestige-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <h3 style="margin-top:0;color:#d1a3ff;">🎪 丰收庆典 · 永久星光天赋</h3>
+      <div style="font-size:12px;color:#dfe4ea;margin-bottom:8px;">
+        当前持有星光: <strong id="modal-stars" style="color:#d1a3ff;">0</strong> ⭐ &nbsp;|&nbsp;
+        已转生: <strong id="modal-prestiges">0</strong> 次
+      </div>
+      <div class="perk-card" style="border-color:#a55eea;background:#242038;">
+        <div>
+          <div class="perk-title">举办庆典并重置本轮牧场</div>
+          <div class="perk-desc" id="prestige-preview">本次可获得 +0 ⭐（重置金币/作物/建筑/精灵）</div>
+        </div>
+        <button class="prestige-btn" id="btn-do-prestige" disabled>转生(+0⭐)</button>
+      </div>
+      <div class="perk-card">
+        <div>
+          <div class="perk-title" id="perk-yield-title">丰收祝福 Lv.0</div>
+          <div class="perk-desc">全部作物、羊毛与工坊成品收益 +15%/级</div>
+        </div>
+        <button id="btn-buy-yield">升级 (1⭐)</button>
+      </div>
+      <div class="perk-card">
+        <div>
+          <div class="perk-title" id="perk-haste-title">星灵疾行 Lv.0</div>
+          <div class="perk-desc">精灵移动、收获与工坊加工速度 +20%/级</div>
+        </div>
+        <button id="btn-buy-haste">升级 (1⭐)</button>
+      </div>
+      <div class="perk-card">
+        <div>
+          <div class="perk-title" id="perk-offline-title">星辉余韵 Lv.0</div>
+          <div class="perk-desc">离线挂机结算上限 +2h/级（基础8h，最高24h）</div>
+        </div>
+        <button id="btn-buy-offline">升级 (2⭐)</button>
+      </div>
+      <button style="margin-top:6px;background:#747d8c;border-color:#a4b0be;color:#fff;" id="btn-close-prestige">关闭面板</button>
+    </div>
+  </div>
+
+  <!-- 存档 JSON 导入导出弹窗 -->
+  <div id="save-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <h3 style="margin-top:0;color:#70a1ff;">💾 存档管理（JSON 导入 / 导出）</h3>
+      <div style="font-size:11px;color:#ced6e0;text-align:left;">
+        点击“导出当前存档”生成 JSON，或粘贴已有 JSON 后点击“导入并覆盖”：
+      </div>
+      <textarea id="save-textarea" placeholder="在此粘贴存档 JSON..."></textarea>
+      <div class="status-msg" id="save-status"></div>
+      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+        <button id="btn-export-save">导出当前存档</button>
+        <button id="btn-copy-save" style="background:#4bcffa;border-color:#82ccdd;">复制文本</button>
+        <button id="btn-import-save" style="background:#2ed573;border-color:#7bed9f;">导入并覆盖</button>
+        <button id="btn-close-save" style="background:#747d8c;border-color:#a4b0be;color:#fff;">关闭</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/** =========================================================
+ *  1. 锚点配置（支持从 Tiled JSON 的 anchors 层覆盖）
+ * ========================================================= */
+const DEFAULT_ANCHORS = {
+  plots: [
+    { gx: 0.7, gy: 0.9 }, { gx: 1.7, gy: 0.9 },
+    { gx: 0.7, gy: 1.6 }, { gx: 1.7, gy: 1.6 },
+    { gx: 0.7, gy: 2.3 }, { gx: 1.7, gy: 2.3 },
+    { gx: 2.7, gy: 0.9 }, { gx: 2.7, gy: 1.6 }
+  ],
+  sheepZone: { minX: 3.5, maxX: 5.5, minY: 0.9, maxY: 2.7, spawnX: 4.2, spawnY: 1.7 },
+  shops: {
+    bakery: { gx: 1.1, gy: 3.4 },
+    loom:   { gx: 2.7, gy: 3.5 }
+  },
+  workerSpawn: { gx: 1.6, gy: 2.1 }
+};
+
+let activeAnchors = structuredClone(DEFAULT_ANCHORS);
+
+/** =========================================================
+ *  2. 内部驱动引擎层（天气 + 订单 + 工坊 + 丰收庆典 + 存档）
+ * ========================================================= */
+const SAVE_KEY = 'pixel_idle_ranch_full_v1';
+const TILE_W = 64;
+const TILE_H = 32;
+
+const RECIPES = {
+  bakery: { input: 'wheat', inputNeed: 2, craftTime: 4, outputGold: 45, label: '🍞面包', orderKey: 'bread_craft' },
+  loom:   { input: 'wool',  inputNeed: 2, craftTime: 5, outputGold: 75, label: '🧥毛呢', orderKey: 'cloth_craft' }
+};
+
+const WEATHERS = {
+  sunny:     { id: 'sunny',     label: '☀️ 晴朗', growMult: 1.0,  woolMult: 1.0,  craftMult: 1.0,  goldMult: 1.0,  duration: 45, tint: 0xffffff },
+  rainy:     { id: 'rainy',     label: '🌧️ 细雨', growMult: 1.35, woolMult: 1.25, craftMult: 1.0,  goldMult: 1.05, duration: 35, tint: 0x9ec5ff },
+  starlight: { id: 'starlight', label: '✨ 星夜', growMult: 1.1,  woolMult: 1.0,  craftMult: 1.35, goldMult: 1.25, duration: 40, tint: 0xd8c2ff }
+};
+
+const ORDER_POOL = [
+  { title: '农庄备粮', needType: 'wheat',       needQty: 8,  rewardGold: 110, rewardStars: 0 },
+  { title: '牧场绒毛', needType: 'wool',        needQty: 5,  rewardGold: 140, rewardStars: 0 },
+  { title: '镇长面包单', needType: 'bread_craft', needQty: 2,  rewardGold: 200, rewardStars: 0 },
+  { title: '裁缝毛呢单', needType: 'cloth_craft', needQty: 2,  rewardGold: 320, rewardStars: 1 }
+];
+
+function createOrderInstance(seedIdx = 0) {
+  const tpl = ORDER_POOL[seedIdx % ORDER_POOL.length];
+  return {
+    uid: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    title: tpl.title,
+    needType: tpl.needType,
+    needQty: tpl.needQty,
+    progress: 0,
+    rewardGold: tpl.rewardGold,
+    rewardStars: tpl.rewardStars
+  };
+}
+
+const createRunState = (gold = 60) => ({
+  gold,
+  toolLevel: 1,
+  claimedStarsInRun: 0,
+  inventory: { wheat: 2, wool: 1 },
+  weather: { current: 'sunny', remainingSec: 45 },
+  orders: [createOrderInstance(0), createOrderInstance(1), createOrderInstance(2)],
+  plots: [
+    { id: 0, ...activeAnchors.plots[0], stage: 1, progress: 0.4, growTime: 5, yieldQty: 2 },
+    { id: 1, ...activeAnchors.plots[1], stage: 3, progress: 1.0, growTime: 5, yieldQty: 2 }
+  ],
+  sheep: [
+    { id: 0, gx: activeAnchors.sheepZone.spawnX, gy: activeAnchors.sheepZone.spawnY, woolTimer: 0, woolInterval: 7, yieldQty: 1, dirX: 0.4, dirY: 0.2, moveTimer: 2 }
+  ],
+  workshops: [
+    { id: 'bakery', name: '面包坊', ...activeAnchors.shops.bakery, unlocked: true, level: 1, queuedInput: 0, progress: 0 }
+  ],
+  workers: [
+    { id: 0, ...activeAnchors.workerSpawn, state: 'IDLE', targetPlotId: null, targetShopId: null, carryType: null, carryQty: 0, timer: 0 }
+  ]
+});
+
+const defaultState = () => ({
+  ...createRunState(60),
+  lastTimestamp: Date.now(),
+  starBadges: 0,
+  totalPrestiges: 0,
+  perks: { yieldLv: 0, hasteLv: 0, offlineLv: 0 }
+});
+
+function normalizeLoadedState(parsed) {
+  const base = defaultState();
+  return {
+    ...base,
+    ...(parsed || {}),
+    gold: typeof parsed?.gold === 'number' && !Number.isNaN(parsed.gold) ? Math.max(0, parsed.gold) : base.gold,
+    toolLevel: typeof parsed?.toolLevel === 'number' && parsed.toolLevel >= 1 ? parsed.toolLevel : 1,
+    inventory: {
+      wheat: Math.max(0, Number(parsed?.inventory?.wheat ?? base.inventory.wheat) || 0),
+      wool: Math.max(0, Number(parsed?.inventory?.wool ?? base.inventory.wool) || 0)
+    },
+    weather: {
+      current: WEATHERS[parsed?.weather?.current] ? parsed.weather.current : base.weather.current,
+      remainingSec: typeof parsed?.weather?.remainingSec === 'number' ? parsed.weather.remainingSec : base.weather.remainingSec
+    },
+    orders: Array.isArray(parsed?.orders) && parsed.orders.length > 0 ? parsed.orders : base.orders,
+    plots: Array.isArray(parsed?.plots) && parsed.plots.length > 0 ? parsed.plots : base.plots,
+    sheep: Array.isArray(parsed?.sheep) && parsed.sheep.length > 0 ? parsed.sheep : base.sheep,
+    workshops: Array.isArray(parsed?.workshops) && parsed.workshops.length > 0 ? parsed.workshops : base.workshops,
+    workers: Array.isArray(parsed?.workers) && parsed.workers.length > 0 ? parsed.workers : base.workers,
+    starBadges: Math.max(0, Number(parsed?.starBadges ?? 0) || 0),
+    totalPrestiges: Math.max(0, Number(parsed?.totalPrestiges ?? 0) || 0),
+    perks: {
+      yieldLv: Math.max(0, Number(parsed?.perks?.yieldLv ?? 0) || 0),
+      hasteLv: Math.max(0, Number(parsed?.perks?.hasteLv ?? 0) || 0),
+      offlineLv: Math.min(8, Math.max(0, Number(parsed?.perks?.offlineLv ?? 0) || 0))
+    }
+  };
+}
+
+let gameState = loadGame();
+
+function loadGame() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return defaultState();
+    return normalizeLoadedState(JSON.parse(raw));
+  } catch (e) {
+    return defaultState();
+  }
+}
+
+function saveGame() {
+  gameState.lastTimestamp = Date.now();
+  localStorage.setItem(SAVE_KEY, JSON.stringify(gameState));
+}
+
+function exportSaveJSON() {
+  saveGame();
+  return JSON.stringify(gameState, null, 2);
+}
+
+function importSaveJSON(jsonText) {
+  const parsed = JSON.parse(jsonText);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('存档格式无效：根节点必须是对象');
+  }
+  const normalized = normalizeLoadedState(parsed);
+  normalized.lastTimestamp = Date.now();
+  gameState = normalized;
+  localStorage.setItem(SAVE_KEY, JSON.stringify(gameState));
+}
+
+function getWeatherCfg() {
+  return WEATHERS[gameState.weather.current] || WEATHERS.sunny;
+}
+
+function getYieldMult() {
+  return (1 + gameState.perks.yieldLv * 0.15) * getWeatherCfg().goldMult;
+}
+
+function getSpeedMult() {
+  const toolMult = 1 + (gameState.toolLevel - 1) * 0.25;
+  const hasteMult = 1 + gameState.perks.hasteLv * 0.20;
+  return toolMult * hasteMult;
+}
+
+function getMaxOfflineHours() {
+  return Math.min(24, 8 + gameState.perks.offlineLv * 2);
+}
+
+function getPendingPrestigeStars() {
+  const totalFromGold = Math.floor(Math.sqrt(Math.max(0, gameState.gold) / 200));
+  return Math.max(0, totalFromGold - gameState.claimedStarsInRun);
+}
+
+function sellRaw(itemKey, qty) {
+  const baseUnit = itemKey === 'wheat' ? 5 : 12;
+  const actual = Math.min(gameState.inventory[itemKey], qty);
+  if (actual <= 0) return;
+  gameState.inventory[itemKey] -= actual;
+  gameState.gold += Math.round(actual * baseUnit * getYieldMult());
+}
+
+function getUnlockedShop(itemType) {
+  return gameState.workshops.find(w => w.unlocked && RECIPES[w.id].input === itemType);
+}
+
+function advanceCraftOrderProgress(orderKey) {
+  for (const ord of gameState.orders) {
+    if (ord.needType === orderKey && ord.progress < ord.needQty) {
+      ord.progress += 1;
+    }
+  }
+}
+
+function claimOrder(uid) {
+  const idx = gameState.orders.findIndex(o => o.uid === uid);
+  if (idx === -1) return;
+  const ord = gameState.orders[idx];
+
+  if (ord.needType === 'wheat' || ord.needType === 'wool') {
+    if (gameState.inventory[ord.needType] < ord.needQty) return;
+    gameState.inventory[ord.needType] -= ord.needQty;
+  } else {
+    if (ord.progress < ord.needQty) return;
+  }
+
+  gameState.gold += Math.round(ord.rewardGold * getYieldMult());
+  if (ord.rewardStars > 0) gameState.starBadges += ord.rewardStars;
+  gameState.orders[idx] = createOrderInstance(Math.floor(Math.random() * ORDER_POOL.length));
+  saveGame();
+}
+
+function stepSimulation(dt, onEvent) {
+  gameState.weather.remainingSec -= dt;
+  if (gameState.weather.remainingSec <= 0) {
+    const keys = Object.keys(WEATHERS);
+    const candidates = keys.filter(k => k !== gameState.weather.current);
+    const nextKey = candidates[Math.floor(Math.random() * candidates.length)];
+    gameState.weather.current = nextKey;
+    gameState.weather.remainingSec = WEATHERS[nextKey].duration;
+    if (onEvent) onEvent('WEATHER', 2.5, 1.5, `天气变为 ${WEATHERS[nextKey].label}`);
+  }
+
+  const weather = getWeatherCfg();
+  const speedMult = getSpeedMult();
+  const yieldMult = getYieldMult();
+
+  for (const p of gameState.plots) {
+    if (p.stage > 0 && p.stage < 3) {
+      p.progress += (dt * speedMult * weather.growMult) / p.growTime;
+      if (p.progress >= 1) {
+        p.progress = 1; p.stage = 3;
+      } else if (p.progress >= 0.5) {
+        p.stage = 2;
+      }
+    }
+  }
+
+  const zone = activeAnchors.sheepZone;
+  for (const s of gameState.sheep) {
+    s.woolTimer += dt * speedMult * weather.woolMult;
+    if (s.woolTimer >= s.woolInterval) {
+      s.woolTimer = 0;
+      gameState.inventory.wool += s.yieldQty;
+      if (onEvent) onEvent('WOOL', s.gx, s.gy, `+${s.yieldQty}🧶`);
+    }
+    s.moveTimer -= dt;
+    if (s.moveTimer <= 0) {
+      s.moveTimer = 1.4 + Math.random() * 1.8;
+      const angles = [0, Math.PI/2, Math.PI, -Math.PI/2, null];
+      const pick = angles[Math.floor(Math.random() * angles.length)];
+      if (pick === null) { s.dirX = 0; s.dirY = 0; }
+      else { s.dirX = Math.cos(pick) * 0.45; s.dirY = Math.sin(pick) * 0.45; }
+    }
+    s.gx = Phaser.Math.Clamp(s.gx + s.dirX * dt, zone.minX, zone.maxX);
+    s.gy = Phaser.Math.Clamp(s.gy + s.dirY * dt, zone.minY, zone.maxY);
+  }
+
+  const moveTo = (w, tx, ty, nextState, workTime) => {
+    const dx = tx - w.gx, dy = ty - w.gy;
+    const dist = Math.hypot(dx, dy);
+    const spd = 2.3 * speedMult;
+    if (dist < 0.12) {
+      w.gx = tx; w.gy = ty; w.state = nextState; w.timer = workTime;
+      return true;
+    }
+    w.gx += (dx / dist) * spd * dt;
+    w.gy += (dy / dist) * spd * dt;
+    return false;
+  };
+
+  for (const w of gameState.workers) {
+    if (w.state === 'IDLE') {
+      const shopWithWool = getUnlockedShop('wool');
+      if (shopWithWool && gameState.inventory.wool >= 1 && shopWithWool.queuedInput < 10) {
+        const take = Math.min(2, gameState.inventory.wool, 10 - shopWithWool.queuedInput);
+        gameState.inventory.wool -= take;
+        w.carryType = 'wool'; w.carryQty = take; w.targetShopId = shopWithWool.id;
+        w.state = 'MOVING_TO_SHOP';
+        continue;
+      }
+      const shopWithWheat = getUnlockedShop('wheat');
+      if (shopWithWheat && gameState.inventory.wheat >= 2 && shopWithWheat.queuedInput < 10) {
+        const take = Math.min(2, gameState.inventory.wheat, 10 - shopWithWheat.queuedInput);
+        gameState.inventory.wheat -= take;
+        w.carryType = 'wheat'; w.carryQty = take; w.targetShopId = shopWithWheat.id;
+        w.state = 'MOVING_TO_SHOP';
+        continue;
+      }
+
+      const ripe = gameState.plots.find(p => p.stage === 3);
+      const empty = gameState.plots.find(p => p.stage === 0);
+      const target = ripe || empty;
+      if (target) {
+        w.targetPlotId = target.id;
+        w.state = 'MOVING_TO_PLOT';
+      }
+    } else if (w.state === 'MOVING_TO_PLOT') {
+      const p = gameState.plots.find(item => item.id === w.targetPlotId);
+      if (!p) { w.state = 'IDLE'; continue; }
+      moveTo(w, p.gx, p.gy, 'WORKING_PLOT', 0.4 / speedMult);
+    } else if (w.state === 'WORKING_PLOT') {
+      w.timer -= dt;
+      if (w.timer <= 0) {
+        const p = gameState.plots.find(item => item.id === w.targetPlotId);
+        if (p) {
+          if (p.stage === 3) {
+            gameState.inventory.wheat += p.yieldQty;
+            p.stage = 0; p.progress = 0;
+            if (onEvent) onEvent('HARVEST', p.gx, p.gy, `+${p.yieldQty}🌾`);
+          } else if (p.stage === 0) {
+            p.stage = 1; p.progress = 0.05;
+            if (onEvent) onEvent('PLANT', p.gx, p.gy, '🌱');
+          }
+        }
+        w.state = 'IDLE'; w.targetPlotId = null;
+      }
+    } else if (w.state === 'MOVING_TO_SHOP') {
+      const shop = gameState.workshops.find(s => s.id === w.targetShopId);
+      if (!shop || !shop.unlocked) {
+        if (w.carryType) gameState.inventory[w.carryType] += w.carryQty;
+        w.carryType = null; w.carryQty = 0; w.state = 'IDLE';
+        continue;
+      }
+      moveTo(w, shop.gx, shop.gy + 0.35, 'DELIVERING', 0.35 / speedMult);
+    } else if (w.state === 'DELIVERING') {
+      w.timer -= dt;
+      if (w.timer <= 0) {
+        const shop = gameState.workshops.find(s => s.id === w.targetShopId);
+        if (shop) {
+          shop.queuedInput = Math.min(12, shop.queuedInput + w.carryQty);
+          const icon = w.carryType === 'wheat' ? '🌾' : '🧶';
+          if (onEvent) onEvent('DELIVER', shop.gx, shop.gy, `投料+${w.carryQty}${icon}`);
+        }
+        w.carryType = null; w.carryQty = 0; w.targetShopId = null; w.state = 'IDLE';
+      }
+    }
+  }
+
+  for (const shop of gameState.workshops) {
+    if (!shop.unlocked) continue;
+    const recipe = RECIPES[shop.id];
+    const shopSpeed = speedMult * (1 + (shop.level - 1) * 0.2) * weather.craftMult;
+
+    if (shop.queuedInput >= recipe.inputNeed) {
+      shop.progress += (dt * shopSpeed) / recipe.craftTime;
+      if (shop.progress >= 1) {
+        shop.progress = 0;
+        shop.queuedInput -= recipe.inputNeed;
+        const earned = Math.round(recipe.outputGold * (1 + (shop.level - 1) * 0.35) * yieldMult);
+        gameState.gold += earned;
+        advanceCraftOrderProgress(recipe.orderKey);
+        if (onEvent) onEvent('CRAFT', shop.gx, shop.gy, `${recipe.label} +${earned}💰`);
+      }
+    } else {
+      shop.progress = 0;
+    }
+  }
+}
+
+function processOfflineProgress() {
+  const now = Date.now();
+  const maxSec = getMaxOfflineHours() * 3600;
+  const elapsedSec = Math.min((now - gameState.lastTimestamp) / 1000, maxSec);
+  if (elapsedSec > 15) {
+    const startGold = gameState.gold;
+    const step = 0.5;
+    for (let t = 0; t < elapsedSec; t += step) {
+      stepSimulation(step, null);
+    }
+    const earned = gameState.gold - startGold;
+    if (earned > 0 || elapsedSec > 30) {
+      document.getElementById('offline-text').innerHTML =
+        `你离开了 <strong>${Math.floor(elapsedSec)} 秒</strong>（上限 ${getMaxOfflineHours()}h）<br/>牧场与工坊自动运转赚取了 <strong>${earned} 金币</strong>！`;
+      document.getElementById('offline-modal').style.display = 'flex';
+    }
+  }
+}
+
+/** =========================================================
+ *  3. Phaser 3 2.5D 像素表现层（含天气粒子发射器）
+ * ========================================================= */
+class RanchScene extends Phaser.Scene {
+  constructor() {
+    super('RanchScene');
+    this.originX = 410;
+    this.originY = 150;
+    this.plotSprites = new Map();
+    this.workerSprites = new Map();
+    this.sheepSprites = new Map();
+    this.shopSprites = new Map();
+    this.groundTiles = [];
+    this.rainEmitter = null;
+    this.starEmitter = null;
+  }
+
+  preload() {
+    this.createIsoTileTexture('tile_grass', 0x7bed9f, 0x2ed573, 0x218c74);
+    this.createIsoTileTexture('tile_soil',  0xcd6133, 0xb33939, 0x84817a);
+    this.createIsoTileTexture('tile_pasture', 0xbadc58, 0x6ab04c, 0x487eb0);
+    this.createShopTexture('tex_bakery', 0xf7b731, 0xeb3b5a);
+    this.createShopTexture('tex_loom',   0x45aaf2, 0x2d98da);
+    this.createPixelCharacterTexture('tex_worker', 0xff6b81, 0xffffff);
+    this.createPixelCharacterTexture('tex_sheep',  0xf5f6fa, 0x2f3640);
+    this.createParticleTextures();
+  }
+
+  create() {
+    processOfflineProgress();
+
+    const z = activeAnchors.sheepZone;
+    for (let gx = 0; gx < 7; gx++) {
+      for (let gy = 0; gy < 6; gy++) {
+        const isPasture = gx >= z.minX - 0.2 && gx <= z.maxX + 0.2 && gy >= z.minY - 0.2 && gy <= z.maxY + 0.2;
+        const key = isPasture ? 'tile_pasture' : 'tile_grass';
+        const { sx, sy } = this.gridToScreen(gx, gy);
+        const tile = this.add.image(sx, sy, key).setOrigin(0.5, 0.25);
+        tile.setDepth(sy - 120);
+        this.groundTiles.push(tile);
+      }
+    }
+
+    this.setupWeatherEmitters();
+    this.time.addEvent({ delay: 5000, loop: true, callback: saveGame });
+    this.bindUIButtons();
+    this.bindPrestigeModal();
+    this.bindSaveModal();
+    this.renderOrdersUI();
+  }
+
+  createParticleTextures() {
+    const rainG = this.make.graphics({ x: 0, y: 0, add: false });
+    rainG.fillStyle(0xa8d8ff, 0.9);
+    rainG.fillRect(0, 0, 2, 7);
+    rainG.generateTexture('pt_rain', 2, 7);
+    rainG.destroy();
+
+    const starG = this.make.graphics({ x: 0, y: 0, add: false });
+    starG.fillStyle(0xfff3a1, 1);
+    starG.fillRect(1, 0, 2, 4);
+    starG.fillRect(0, 1, 4, 2);
+    starG.generateTexture('pt_star', 4, 4);
+    starG.destroy();
+  }
+
+  setupWeatherEmitters() {
+    this.rainEmitter = this.add.particles(0, 0, 'pt_rain', {
+      x: { min: 40, max: 820 },
+      y: -10,
+      lifespan: 850,
+      speedX: { min: -70, max: -40 },
+      speedY: { min: 340, max: 440 },
+      quantity: 2,
+      frequency: 35,
+      emitting: false
+    }).setDepth(9500);
+
+    this.starEmitter = this.add.particles(0, 0, 'pt_star', {
+      x: { min: 60, max: 800 },
+      y: { min: 70, max: 480 },
+      lifespan: 1600,
+      scale: { start: 0.4, end: 1.3 },
+      alpha: { start: 0.9, end: 0 },
+      speedX: { min: -12, max: 12 },
+      speedY: { min: -18, max: -4 },
+      quantity: 1,
+      frequency: 160,
+      emitting: false
+    }).setDepth(9500);
+  }
+
+  rebuildRunSprites() {
+    for (const obj of this.plotSprites.values()) { obj.soil.destroy(); obj.crop.destroy(); }
+    this.plotSprites.clear();
+    for (const obj of this.shopSprites.values()) { obj.building.destroy(); obj.statusTxt.destroy(); obj.barBg.destroy(); obj.barFill.destroy(); }
+    this.shopSprites.clear();
+    for (const obj of this.workerSprites.values()) { obj.spr.destroy(); obj.carryTxt.destroy(); }
+    this.workerSprites.clear();
+    for (const spr of this.sheepSprites.values()) { spr.destroy(); }
+    this.sheepSprites.clear();
+  }
+
+  update(time, delta) {
+    const dt = Math.min(delta / 1000, 0.1);
+    stepSimulation(dt, (type, gx, gy, text) => {
+      this.spawnFloatingText(gx, gy, text);
+    });
+
+    this.applyWeatherEffects();
+    this.syncVisuals();
+    this.updateHUD();
+  }
+
+  applyWeatherEffects() {
+    const weather = getWeatherCfg();
+    const tint = weather.tint;
+    for (const t of this.groundTiles) t.setTint(tint);
+    for (const obj of this.plotSprites.values()) { obj.soil.setTint(tint); obj.crop.setTint(tint); }
+    for (const obj of this.shopSprites.values()) { obj.building.setTint(tint); }
+    for (const spr of this.sheepSprites.values()) { spr.setTint(tint); }
+
+    if (this.rainEmitter) this.rainEmitter.emitting = (weather.id === 'rainy');
+    if (this.starEmitter) this.starEmitter.emitting = (weather.id === 'starlight');
+  }
+
+  gridToScreen(gx, gy) {
+    return {
+      sx: this.originX + (gx - gy) * (TILE_W / 2),
+      sy: this.originY + (gx + gy) * (TILE_H / 2)
+    };
+  }
+
+  syncVisuals() {
+    for (const p of gameState.plots) {
+      let obj = this.plotSprites.get(p.id);
+      const { sx, sy } = this.gridToScreen(p.gx, p.gy);
+      if (!obj) {
+        const soil = this.add.image(sx, sy, 'tile_soil').setOrigin(0.5, 0.25).setInteractive({ useHandCursor: true });
+        const crop = this.add.text(sx, sy - 10, '', { fontSize: '18px' }).setOrigin(0.5);
+        soil.on('pointerdown', () => {
+          if (p.stage === 3) {
+            gameState.inventory.wheat += p.yieldQty;
+            p.stage = 0; p.progress = 0;
+            this.spawnFloatingText(p.gx, p.gy, `收获 +${p.yieldQty}🌾`);
+          } else if (p.stage === 0) {
+            p.stage = 1; p.progress = 0.1;
+            this.spawnFloatingText(p.gx, p.gy, '🌱播种');
+          } else {
+            p.progress = Math.min(1, p.progress + 0.35);
+            if (p.progress >= 1) p.stage = 3;
+            this.spawnFloatingText(p.gx, p.gy, '💧加速!');
+          }
+        });
+        obj = { soil, crop };
+        this.plotSprites.set(p.id, obj);
+      }
+      obj.soil.setDepth(sy - 60);
+      obj.crop.setDepth(sy);
+      obj.crop.setText(['', '🌱', '🌿', '🌾'][p.stage]);
+    }
+
+    for (const shop of gameState.workshops) {
+      if (!shop.unlocked) continue;
+      let obj = this.shopSprites.get(shop.id);
+      const { sx, sy } = this.gridToScreen(shop.gx, shop.gy);
+      if (!obj) {
+        const tex = shop.id === 'bakery' ? 'tex_bakery' : 'tex_loom';
+        const building = this.add.image(sx, sy, tex).setOrigin(0.5, 0.85).setInteractive({ useHandCursor: true });
+        const statusTxt = this.add.text(sx, sy - 54, '', {
+          fontSize: '11px', fontFamily: 'Courier New', fontStyle: 'bold',
+          color: '#ffffff', backgroundColor: 'rgba(30,39,46,0.8)', padding: { x: 4, y: 2 }
+        }).setOrigin(0.5);
+        const barBg = this.add.rectangle(sx, sy - 40, 44, 6, 0x2f3640);
+        const barFill = this.add.rectangle(sx - 22, sy - 40, 0, 6, 0x4cd137).setOrigin(0, 0.5);
+
+        building.on('pointerdown', () => {
+          const needKey = RECIPES[shop.id].input;
+          if (gameState.inventory[needKey] > 0 && shop.queuedInput < 12) {
+            gameState.inventory[needKey] -= 1;
+            shop.queuedInput += 1;
+            this.spawnFloatingText(shop.gx, shop.gy, '手动投料+1');
+          } else {
+            this.spawnFloatingText(shop.gx, shop.gy, `${shop.name} Lv.${shop.level}`);
+          }
+        });
+
+        obj = { building, statusTxt, barBg, barFill };
+        this.shopSprites.set(shop.id, obj);
+      }
+      const recipe = RECIPES[shop.id];
+      const inIcon = recipe.input === 'wheat' ? '🌾' : '🧶';
+      obj.building.setDepth(sy + 4);
+      obj.statusTxt.setDepth(sy + 20).setText(`${shop.name} ${inIcon}×${shop.queuedInput}`);
+      obj.barBg.setDepth(sy + 20);
+      obj.barFill.setDepth(sy + 21).setSize(44 * Phaser.Math.Clamp(shop.progress, 0, 1), 6);
+    }
+
+    for (const w of gameState.workers) {
+      let obj = this.workerSprites.get(w.id);
+      const { sx, sy } = this.gridToScreen(w.gx, w.gy);
+      if (!obj) {
+        const spr = this.add.image(sx, sy, 'tex_worker').setOrigin(0.5, 0.85);
+        const carryTxt = this.add.text(sx, sy - 26, '', { fontSize: '12px' }).setOrigin(0.5);
+        obj = { spr, carryTxt };
+        this.workerSprites.set(w.id, obj);
+      }
+      const bob = Math.sin(this.time.now * 0.012) * 2;
+      obj.spr.setPosition(sx, sy - 4 + bob).setDepth(sy + 6);
+      obj.carryTxt.setPosition(sx, sy - 28 + bob).setDepth(sy + 15);
+      if (w.carryQty > 0) {
+        const icon = w.carryType === 'wheat' ? '🌾' : '🧶';
+        obj.carryTxt.setText(`${icon}${w.carryQty}`);
+      } else {
+        obj.carryTxt.setText('');
+      }
+    }
+
+    for (const s of gameState.sheep) {
+      let spr = this.sheepSprites.get(s.id);
+      const { sx, sy } = this.gridToScreen(s.gx, s.gy);
+      if (!spr) {
+        spr = this.add.image(sx, sy, 'tex_sheep').setOrigin(0.5, 0.85).setInteractive({ useHandCursor: true });
+        spr.on('pointerdown', () => {
+          s.woolTimer += 2.5;
+          this.spawnFloatingText(s.gx, s.gy, '咩~ 羊毛加速');
+          this.tweens.add({ targets: spr, scaleY: 1.25, duration: 90, yoyo: true });
+        });
+        this.sheepSprites.set(s.id, spr);
+      }
+      spr.setPosition(sx, sy - 2).setDepth(sy + 6);
+    }
+  }
+
+  spawnFloatingText(gx, gy, message) {
+    const { sx, sy } = this.gridToScreen(gx, gy);
+    const txt = this.add.text(sx, sy - 24, message, {
+      fontSize: '12px', fontFamily: 'Courier New', fontStyle: 'bold',
+      color: '#ffeaa7', stroke: '#1e272e', strokeThickness: 3
+    }).setOrigin(0.5).setDepth(9999);
+
+    this.tweens.add({
+      targets: txt, y: sy - 54, alpha: 0, duration: 950,
+      ease: 'Cubic.easeOut', onComplete: () => txt.destroy()
+    });
+  }
+
+  createIsoTileTexture(key, topColor, sideLeft, sideRight) {
+    const g = this.make.graphics({ x: 0, y: 0, add: false });
+    const hw = TILE_W / 2, hh = TILE_H / 2, depth = 10;
+    g.fillStyle(topColor, 1);
+    g.beginPath();
+    g.moveTo(hw, 0); g.lineTo(TILE_W, hh); g.lineTo(hw, TILE_H); g.lineTo(0, hh);
+    g.closePath(); g.fillPath();
+    g.fillStyle(sideLeft, 1);
+    g.beginPath();
+    g.moveTo(0, hh); g.lineTo(hw, TILE_H); g.lineTo(hw, TILE_H + depth); g.lineTo(0, hh + depth);
+    g.closePath(); g.fillPath();
+    g.fillStyle(sideRight, 1);
+    g.beginPath();
+    g.moveTo(hw, TILE_H); g.lineTo(TILE_W, hh); g.lineTo(TILE_W, hh + depth); g.lineTo(hw, TILE_H + depth);
+    g.closePath(); g.fillPath();
+    g.generateTexture(key, TILE_W, TILE_H + depth);
+    g.destroy();
+  }
+
+  createShopTexture(key, wallColor, roofColor) {
+    const g = this.make.graphics({ x: 0, y: 0, add: false });
+    g.fillStyle(0x000000, 0.25);
+    g.fillEllipse(24, 42, 40, 16);
+    g.fillStyle(wallColor, 1);
+    g.fillRect(8, 18, 32, 22);
+    g.fillStyle(roofColor, 1);
+    g.fillTriangle(4, 20, 24, 4, 44, 20);
+    g.fillStyle(0x535c68, 1);
+    g.fillRect(20, 28, 8, 12);
+    g.generateTexture(key, 48, 48);
+    g.destroy();
+  }
+
+  createPixelCharacterTexture(key, bodyColor, detailColor) {
+    const g = this.make.graphics({ x: 0, y: 0, add: false });
+    g.fillStyle(0x000000, 0.25);
+    g.fillEllipse(12, 22, 16, 8);
+    g.fillStyle(bodyColor, 1);
+    g.fillRect(5, 6, 14, 14);
+    g.fillStyle(detailColor, 1);
+    g.fillRect(8, 10, 3, 3);
+    g.fillRect(14, 10, 3, 3);
+    g.generateTexture(key, 24, 26);
+    g.destroy();
+  }
+
+  bindUIButtons() {
+    document.getElementById('btn-add-plot').onclick = () => {
+      const maxPlots = activeAnchors.plots.length;
+      const cost = 50 * gameState.plots.length;
+      if (gameState.gold < cost || gameState.plots.length >= maxPlots) return;
+      gameState.gold -= cost;
+      const idx = gameState.plots.length;
+      const anchor = activeAnchors.plots[idx] || { gx: 0.7 + (idx % 3), gy: 0.9 + Math.floor(idx / 3) * 0.7 };
+      gameState.plots.push({
+        id: idx, gx: anchor.gx, gy: anchor.gy,
+        stage: 1, progress: 0.1, growTime: 5, yieldQty: 2
+      });
+    };
+
+    document.getElementById('btn-hire-sprite').onclick = () => {
+      const cost = 80 * gameState.workers.length;
+      if (gameState.gold < cost || gameState.workers.length >= 5) return;
+      gameState.gold -= cost;
+      gameState.workers.push({
+        id: gameState.workers.length, ...activeAnchors.workerSpawn,
+        state: 'IDLE', targetPlotId: null, targetShopId: null, carryType: null, carryQty: 0, timer: 0
+      });
+    };
+
+    document.getElementById('btn-add-sheep').onclick = () => {
+      const cost = 110 * gameState.sheep.length;
+      if (gameState.gold < cost || gameState.sheep.length >= 6) return;
+      gameState.gold -= cost;
+      gameState.sheep.push({
+        id: gameState.sheep.length, gx: activeAnchors.sheepZone.spawnX, gy: activeAnchors.sheepZone.spawnY,
+        woolTimer: 0, woolInterval: 7, yieldQty: 1, dirX: 0, dirY: 0, moveTimer: 1
+      });
+    };
+
+    document.getElementById('btn-build-bakery').onclick = () => {
+      let bakery = gameState.workshops.find(w => w.id === 'bakery');
+      if (!bakery) {
+        bakery = { id: 'bakery', name: '面包坊', ...activeAnchors.shops.bakery, unlocked: false, level: 0, queuedInput: 0, progress: 0 };
+        gameState.workshops.push(bakery);
+      }
+      const cost = 90 * Math.max(1, bakery.level);
+      if (gameState.gold < cost) return;
+      gameState.gold -= cost;
+      bakery.unlocked = true;
+      bakery.level += 1;
+    };
+
+    document.getElementById('btn-build-loom').onclick = () => {
+      let loom = gameState.workshops.find(w => w.id === 'loom');
+      if (!loom) {
+        loom = { id: 'loom', name: '织布坊', ...activeAnchors.shops.loom, unlocked: false, level: 0, queuedInput: 0, progress: 0 };
+        gameState.workshops.push(loom);
+      }
+      const cost = loom.unlocked ? 140 * loom.level : 150;
+      if (gameState.gold < cost) return;
+      gameState.gold -= cost;
+      loom.unlocked = true;
+      loom.level += 1;
+    };
+
+    document.getElementById('btn-upgrade-speed').onclick = () => {
+      const cost = 100 * gameState.toolLevel;
+      if (gameState.gold < cost) return;
+      gameState.gold -= cost;
+      gameState.toolLevel += 1;
+    };
+  }
+
+  bindPrestigeModal() {
+    const modal = document.getElementById('prestige-modal');
+    document.getElementById('btn-open-prestige').onclick = () => { modal.style.display = 'flex'; };
+    document.getElementById('btn-close-prestige').onclick = () => { modal.style.display = 'none'; };
+
+    document.getElementById('btn-do-prestige').onclick = () => {
+      const gain = getPendingPrestigeStars();
+      if (gain <= 0) return;
+
+      const preserved = {
+        starBadges: gameState.starBadges + gain,
+        totalPrestiges: gameState.totalPrestiges + 1,
+        perks: { ...gameState.perks }
+      };
+      gameState = {
+        ...createRunState(60),
+        ...preserved,
+        lastTimestamp: Date.now()
+      };
+      this.rebuildRunSprites();
+      saveGame();
+      modal.style.display = 'none';
+      this.spawnFloatingText(2.5, 2.0, `🎪 庆典完成 +${gain}⭐`);
+    };
+
+    document.getElementById('btn-buy-yield').onclick = () => {
+      const cost = 1 + gameState.perks.yieldLv;
+      if (gameState.starBadges < cost) return;
+      gameState.starBadges -= cost; gameState.perks.yieldLv += 1; saveGame();
+    };
+    document.getElementById('btn-buy-haste').onclick = () => {
+      const cost = 1 + gameState.perks.hasteLv;
+      if (gameState.starBadges < cost) return;
+      gameState.starBadges -= cost; gameState.perks.hasteLv += 1; saveGame();
+    };
+    document.getElementById('btn-buy-offline').onclick = () => {
+      if (gameState.perks.offlineLv >= 8) return;
+      const cost = 2 + gameState.perks.offlineLv;
+      if (gameState.starBadges < cost) return;
+      gameState.starBadges -= cost; gameState.perks.offlineLv += 1; saveGame();
+    };
+  }
+
+  bindSaveModal() {
+    const modal = document.getElementById('save-modal');
+    const area = document.getElementById('save-textarea');
+    const status = document.getElementById('save-status');
+
+    document.getElementById('btn-open-save').onclick = () => {
+      status.innerText = '';
+      area.value = exportSaveJSON();
+      modal.style.display = 'flex';
+    };
+    document.getElementById('btn-close-save').onclick = () => {
+      modal.style.display = 'none';
+    };
+    document.getElementById('btn-export-save').onclick = () => {
+      area.value = exportSaveJSON();
+      status.style.color = '#7bed9f';
+      status.innerText = '已导出最新存档 JSON';
+    };
+    document.getElementById('btn-copy-save').onclick = async () => {
+      if (!area.value.trim()) area.value = exportSaveJSON();
+      try {
+        await navigator.clipboard.writeText(area.value);
+        status.style.color = '#7bed9f';
+        status.innerText = '已复制到剪贴板';
+      } catch (e) {
+        area.select();
+        document.execCommand('copy');
+        status.style.color = '#7bed9f';
+        status.innerText = '已选中并复制存档文本';
+      }
+    };
+    document.getElementById('btn-import-save').onclick = () => {
+      try {
+        importSaveJSON(area.value);
+        this.rebuildRunSprites();
+        this.applyWeatherEffects();
+        this.renderOrdersUI();
+        this.updateHUD();
+        status.style.color = '#7bed9f';
+        status.innerText = '导入成功，牧场状态已同步';
+      } catch (err) {
+        status.style.color = '#ff6b81';
+        status.innerText = `导入失败：${err.message}`;
+      }
+    };
+  }
+
+  renderOrdersUI() {
+    const container = document.getElementById('orders-list');
+    container.innerHTML = '';
+    const labelMap = { wheat: '🌾小麦', wool: '🧶羊毛', bread_craft: '🍞面包', cloth_craft: '🧥毛呢' };
+
+    for (const ord of gameState.orders) {
+      const cur = (ord.needType === 'wheat' || ord.needType === 'wool')
+        ? Math.min(ord.needQty, gameState.inventory[ord.needType])
+        : Math.min(ord.needQty, ord.progress);
+      const ready = cur >= ord.needQty;
+      const rewardText = ord.rewardStars > 0 ? `+${ord.rewardGold}金 +${ord.rewardStars}⭐` : `+${ord.rewardGold}金`;
+
+      const row = document.createElement('div');
+      row.className = 'order-item';
+      row.innerHTML = `
+        <div>
+          <div style="color:#f5f6fa;font-weight:bold;">${ord.title}</div>
+          <div style="color:#ced6e0;">${labelMap[ord.needType]} ${cur}/${ord.needQty} (${rewardText})</div>
+        </div>
+      `;
+      const btn = document.createElement('button');
+      btn.className = 'claim-btn';
+      btn.innerText = '交付';
+      btn.disabled = !ready;
+      btn.onclick = () => claimOrder(ord.uid);
+      row.appendChild(btn);
+      container.appendChild(row);
+    }
+  }
+
+  updateHUD() {
+    document.getElementById('ui-gold').innerText = Math.floor(gameState.gold);
+    document.getElementById('ui-wheat').innerText = gameState.inventory.wheat;
+    document.getElementById('ui-wool').innerText = gameState.inventory.wool;
+    document.getElementById('ui-stars').innerText = gameState.starBadges;
+
+    const weather = getWeatherCfg();
+    document.getElementById('ui-weather').innerText = weather.label;
+    document.getElementById('ui-weather-timer').innerText = `${Math.max(0, Math.ceil(gameState.weather.remainingSec))}s`;
+
+    const speedMult = getSpeedMult();
+    const yieldMult = getYieldMult();
+    const bakery = gameState.workshops.find(w => w.id === 'bakery');
+    const loom = gameState.workshops.find(w => w.id === 'loom' && w.unlocked);
+    const bakeryCps = bakery && bakery.unlocked ? (45 * (1 + (bakery.level - 1) * 0.35) * yieldMult / 4) * speedMult * weather.craftMult * 0.6 : 0;
+    const loomCps = loom ? (75 * (1 + (loom.level - 1) * 0.35) * yieldMult / 5) * speedMult * weather.craftMult * 0.5 : 0;
+    const rawCps = gameState.plots.length * (2 / 5) * 5 * yieldMult * speedMult * weather.growMult * 0.4 + gameState.sheep.length * (1 / 7) * 12 * yieldMult * speedMult * weather.woolMult * 0.4;
+    document.getElementById('ui-cps').innerText = (bakeryCps + loomCps + rawCps).toFixed(1);
+
+    const setBtn = (id, label, cost, extraDisabled = false) => {
+      const btn = document.getElementById(id);
+      btn.innerText = `${label} (${cost}金)`;
+      btn.disabled = extraDisabled || gameState.gold < cost;
+    };
+
+    const maxPlots = activeAnchors.plots.length;
+    setBtn('btn-add-plot', '扩建农田', 50 * gameState.plots.length, gameState.plots.length >= maxPlots);
+    setBtn('btn-hire-sprite', '雇佣精灵', 80 * gameState.workers.length, gameState.workers.length >= 5);
+    setBtn('btn-add-sheep', '购买小羊', 110 * gameState.sheep.length, gameState.sheep.length >= 6);
+
+    const bakeryCost = 90 * Math.max(1, bakery ? bakery.level : 1);
+    setBtn('btn-build-bakery', bakery && bakery.unlocked ? `升级面包坊Lv.${bakery.level}` : '建面包坊', bakeryCost);
+
+    const loomCost = loom ? 140 * loom.level : 150;
+    setBtn('btn-build-loom', loom ? `升级织布坊Lv.${loom.level}` : '建织布坊', loomCost);
+
+    setBtn('btn-upgrade-speed', `工具升级Lv.${gameState.toolLevel}`, 100 * gameState.toolLevel);
+
+    this.renderOrdersUI();
+
+    const pendingStars = getPendingPrestigeStars();
+    document.getElementById('modal-stars').innerText = gameState.starBadges;
+    document.getElementById('modal-prestiges').innerText = gameState.totalPrestiges;
+    document.getElementById('prestige-preview').innerText =
+      pendingStars > 0
+        ? `本次可获得 +${pendingStars} ⭐（重置本轮牧场与金币）`
+        : `金币达到 ${Math.pow(gameState.claimedStarsInRun + 1, 2) * 200} 可获得下一颗 ⭐`;
+    const doPrestigeBtn = document.getElementById('btn-do-prestige');
+    doPrestigeBtn.disabled = pendingStars <= 0;
+    doPrestigeBtn.innerText = `转生(+${pendingStars}⭐)`;
+
+    const yieldCost = 1 + gameState.perks.yieldLv;
+    document.getElementById('perk-yield-title').innerText = `丰收祝福 Lv.${gameState.perks.yieldLv} (当前 +${gameState.perks.yieldLv * 15}%)`;
+    const buyYieldBtn = document.getElementById('btn-buy-yield');
+    buyYieldBtn.innerText = `升级 (${yieldCost}⭐)`;
+    buyYieldBtn.disabled = gameState.starBadges < yieldCost;
+
+    const hasteCost = 1 + gameState.perks.hasteLv;
+    document.getElementById('perk-haste-title').innerText = `星灵疾行 Lv.${gameState.perks.hasteLv} (当前 +${gameState.perks.hasteLv * 20}%)`;
+    const buyHasteBtn = document.getElementById('btn-buy-haste');
+    buyHasteBtn.innerText = `升级 (${hasteCost}⭐)`;
+    buyHasteBtn.disabled = gameState.starBadges < hasteCost;
+
+    const offlineFull = gameState.perks.offlineLv >= 8;
+    const offlineCost = 2 + gameState.perks.offlineLv;
+    document.getElementById('perk-offline-title').innerText = `星辉余韵 Lv.${gameState.perks.offlineLv} (当前 ${getMaxOfflineHours()}h)`;
+    const buyOfflineBtn = document.getElementById('btn-buy-offline');
+    buyOfflineBtn.innerText = offlineFull ? '已满级' : `升级 (${offlineCost}⭐)`;
+    buyOfflineBtn.disabled = offlineFull || gameState.starBadges < offlineCost;
+  }
+}
+
+new Phaser.Game({
+  type: Phaser.AUTO,
+  width: 860,
+  height: 560,
+  parent: 'game-wrapper',
+  backgroundColor: '#2c3e50',
+  pixelArt: true,
+  roundPixels: true,
+  scene: [RanchScene]
+});
+</script>
+</body>
+</html>

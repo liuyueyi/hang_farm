@@ -1,0 +1,33 @@
+{
+  "license": "CraftPix Free License",
+  "source": "CraftPix.net / docs",
+  "textures": {
+    "tree_palm_0": "/assets/expanded/tree_palm_0.png",
+    "tree_palm_1": "/assets/expanded/tree_palm_1.png",
+    "deco_berry_0": "/assets/expanded/deco_berry_0.png",
+    "deco_berry_1": "/assets/expanded/deco_berry_1.png",
+    "prop_basket_carrot": "/assets/expanded/prop_basket_carrot.png",
+    "prop_basket_corn": "/assets/expanded/prop_basket_corn.png",
+    "prop_basket_pumpkin": "/assets/expanded/prop_basket_pumpkin.png",
+    "prop_basket_wheat": "/assets/expanded/prop_basket_wheat.png",
+    "prop_basket_cotton": "/assets/expanded/prop_basket_cotton.png",
+    "prop_basket_jar": "/assets/expanded/prop_basket_jar.png",
+    "prop_basket_grape": "/assets/expanded/prop_basket_grape.png",
+    "prop_basket_tomato": "/assets/expanded/prop_basket_tomato.png",
+    "prop_basket_green": "/assets/expanded/prop_basket_green.png",
+    "prop_crate_chili": "/assets/expanded/prop_crate_chili.png",
+    "prop_crate_egg": "/assets/expanded/prop_crate_egg.png",
+    "prop_crate_greens": "/assets/expanded/prop_crate_greens.png",
+    "prop_crate_pumpkin": "/assets/expanded/prop_crate_pumpkin.png",
+    "prop_crate_berry": "/assets/expanded/prop_crate_berry.png",
+    "prop_haystack": "/assets/expanded/prop_haystack.png",
+    "prop_crates": "/assets/expanded/prop_crates.png",
+    "prop_sack": "/assets/expanded/prop_sack.png",
+    "deco_mushroom": "/assets/expanded/deco_mushroom.png",
+    "wild_fox": "/assets/expanded/wild_fox.png",
+    "wild_deer": "/assets/expanded/wild_deer.png",
+    "wild_boar": "/assets/expanded/wild_boar.png",
+    "wild_hare": "/assets/expanded/wild_hare.png",
+    "wild_grouse": "/assets/expanded/wild_grouse.png"
+  }
+}

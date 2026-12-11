@@ -1,0 +1,22 @@
+node_modules/
+dist/
+tmp/
+.vite/
+
+# WorkBuddy 工作区内部数据（本地记忆/日志，不入库）
+.workbuddy-ai/
+
+# 本地调试截图
+*.local.png
+/tmp-*.png
+
+# 编辑器 / 系统
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+
+# 素材源包里的 macOS 元数据（无内容，纯垃圾）
+__MACOSX/
+**/__MACOSX/

@@ -1,0 +1,21 @@
+{
+  "name": "starlit-ranch",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "星辉牧场 — 2.5D 卡通像素风放置牧场经营页游",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4173",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "phaser": "^3.80.1"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11"
+  }
+}

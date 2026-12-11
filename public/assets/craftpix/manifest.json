@@ -1,0 +1,22 @@
+{
+  "license": "CraftPix Free License",
+  "source": "CraftPix.net / docs",
+  "textures": {
+    "animal_chicken": "/assets/craftpix/animal_chicken.png",
+    "animal_sheep": "/assets/craftpix/animal_sheep.png",
+    "animal_cow": "/assets/craftpix/animal_cow.png",
+    "animal_duck": "/assets/craftpix/animal_duck.png",
+    "animal_pig": "/assets/craftpix/animal_pig.png",
+    "animal_turkey": "/assets/craftpix/animal_turkey.png",
+    "animal_lamb": "/assets/craftpix/animal_lamb.png",
+    "animal_bull": "/assets/craftpix/animal_bull.png",
+    "tree_0": "/assets/craftpix/tree_0.png",
+    "tree_1": "/assets/craftpix/tree_1.png",
+    "tree_2": "/assets/craftpix/tree_2.png",
+    "deco_bush": "/assets/craftpix/deco_bush.png",
+    "deco_flower_0": "/assets/craftpix/deco_flower_0.png",
+    "deco_flower_1": "/assets/craftpix/deco_flower_1.png",
+    "deco_flower_2": "/assets/craftpix/deco_flower_2.png",
+    "deco_flower_3": "/assets/craftpix/deco_flower_3.png"
+  }
+}
