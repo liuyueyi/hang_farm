@@ -40,6 +40,10 @@ jobs:
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
+        with:
+          # 仓库首次部署时 Pages 还没开启，这里让 action 自己创建 Pages 站点，
+          # 省掉「Settings → Pages → Source 选 GitHub Actions」的手动步骤
+          enablement: true
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
