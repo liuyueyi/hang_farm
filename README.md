@@ -37,11 +37,13 @@ npm run typecheck    # 只做类型检查
 
 部署由 GitHub Actions 完成（`.github/workflows/deploy.yml`）：推送到 `main` 分支后自动 `npm ci` → `npm run build` → 上传 `dist/` 并发布到 Pages，无需手动操作。
 
-**首次部署需要一次性开启 Pages**（之后自动生效）：
+**首次需要一次性开启 Pages**（之后每次推送全自动）：
 
 > 仓库 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**。
 
-也可以在 **Actions → Deploy to GitHub Pages → Run workflow** 手动触发一次。
+开启后回到 **Actions → Deploy to GitHub Pages**，点 **Re-run all jobs**（或随便推一个提交）即可完成第一次发布。
+
+> 这一步无法自动化：`GITHUB_TOKEN` 只有 `pages: write`，创建 Pages 站点需要仓库管理员权限，`configure-pages` 的 `enablement: true` 会报 `Resource not accessible by integration`。工作流里仍保留该参数，站点已存在时它是空操作。
 
 ### 子路径部署是怎么处理的
 
