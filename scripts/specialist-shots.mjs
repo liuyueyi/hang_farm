@@ -18,6 +18,18 @@ async function open(width = 1440, height = 900) {
   return page;
 }
 
+/* 0) 新玩家首屏：动态目标引导 + 清爽起始牧场 */
+{
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
+  await page.goto(URL, { waitUntil: 'networkidle' });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForTimeout(2600);
+  await page.screenshot({ path: 'docs/screenshots/start-guide.png' });
+  await page.close();
+}
+
 /* 1) 开荒营地：T0 起始，营地木牌 + 木桩 + 雾地 + 开荒精灵 */
 {
   const page = await open();

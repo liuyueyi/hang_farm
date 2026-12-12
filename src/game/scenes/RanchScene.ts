@@ -14,7 +14,7 @@ import { FrontierLayer } from '../world/FrontierLayer';
 import { WeatherFx } from '../world/WeatherFx';
 import { DayNight } from '../world/DayNight';
 import { CameraRig } from '../world/CameraRig';
-import { isoX, isoY, setGridSize } from '../world/IsoGrid';
+import { isoX, isoY, setGridSize, tileCenter } from '../world/IsoGrid';
 import { harvestPlot, plantPlot } from '../../core/actions';
 import { bus, toast } from '../../core/bus';
 import { CROPS } from '../../data/crops';
@@ -67,7 +67,7 @@ export class RanchScene extends Phaser.Scene {
     setGridSize(this.layout.gridW, this.layout.gridH);
 
     this.ground = new GroundLayer(this, this.layout);
-    this.decor = new DecorLayer(this, this.layout, this.ground.terrain);
+    this.decor = new DecorLayer(this, this.layout, this.ground.terrain, this.state);
     this.frontier = new FrontierLayer(this, this.layout, this.state);
     this.buildEntities();
     this.weather = new WeatherFx(this);
@@ -80,6 +80,7 @@ export class RanchScene extends Phaser.Scene {
     bus.on('world:rebuild', () => this.rebuildWorld());
     bus.on('world:center', () => this.rig.center());
     bus.on('world:zoom', (k) => this.rig.zoomBy(k as number));
+    bus.on('world:focus-ripe', () => this.focusRipePlot());
 
     this.game.events.emit('ranch-ready');
   }
@@ -130,7 +131,7 @@ export class RanchScene extends Phaser.Scene {
     this.layout = next;
     setGridSize(next.gridW, next.gridH);
     this.ground = new GroundLayer(this, next);
-    this.decor = new DecorLayer(this, next, this.ground.terrain);
+    this.decor = new DecorLayer(this, next, this.ground.terrain, this.state);
     this.frontier = new FrontierLayer(this, next, this.state);
     this.buildEntities();
     this.rig.refresh();
@@ -254,6 +255,35 @@ export class RanchScene extends Phaser.Scene {
     });
   }
 
+  /** 目标卡「找成熟农田」：镜头飞过去并圈出来 */
+  private focusRipePlot(): void {
+    let idx = this.state.plots.findIndex((p) => p?.crop && p.stage >= 3);
+    let hint = '这块地已经成熟，点它就能收获';
+    if (idx < 0) {
+      idx = this.state.plots.findIndex((p) => p && !p.crop);
+      hint = '这块地还是空的，点它种下当前选中的作物';
+    }
+    if (idx < 0) {
+      toast('暂时没有可操作的农田，稍等作物长成', 'plain');
+      return;
+    }
+    const slot = this.layout.plots[idx];
+    if (!slot) return;
+    const c = tileCenter(slot.gx, slot.gy);
+    this.cameras.main.pan(c.x, c.y - 30, 520, 'Sine.easeInOut');
+    const ring = this.add.ellipse(c.x, c.y, 76, 38);
+    ring.setStrokeStyle(3, 0xffe08a, 0.95).setFillStyle().setDepth(c.y + 6);
+    this.tweens.add({
+      targets: ring,
+      alpha: 0.15,
+      duration: 260,
+      yoyo: true,
+      repeat: 4,
+      onComplete: () => ring.destroy()
+    });
+    toast(hint, 'good', '👆');
+  }
+
   update(time: number, delta: number): void {
     const dt = Math.min(delta / 1000, 0.1);
     this.state.playTime += dt;
@@ -272,5 +302,6 @@ export class RanchScene extends Phaser.Scene {
     this.dayNight.sync(this.cameras.main);
     this.dayNight.update(time, this.state.playTime);
     this.decor.setNight(this.dayNight.darkness);
+    this.decor.syncFences(this.state);
   }
 }

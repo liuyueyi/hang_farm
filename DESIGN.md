@@ -522,6 +522,22 @@ Phaser 只画"会动的东西"，DOM 负责"要读的东西"，通过 `bus` 解�
 
 **自动校验**：`scripts/clip-check.mjs` 在 28 个分辨率样本上检查 `dockBar / topOrders / dockTop` 三类重叠，要求 `violations: []`。
 
+### 14.6 动态目标引导
+
+新玩家只靠一句欢迎 toast 不知道该干什么，所以把「教程」做成**跟随进度的目标卡**（左侧中部 `.goal-card`，不挤占顶部与底部）：
+
+- `src/data/guide.ts` 定义 11 个目标，判定只读现有 `state` 字段（`stats.harvested`、`plots.length`、`specialists.*.level`、`mapTier` 等），**不新增存档字段**，老存档直接兼容
+- `activeGoal()` 返回第一个未完成目标；全完成后返回最后一个 `done=true` 的目标，显示「🏆 牧场大师」
+- 卡片包含图标、标题、小提示、进度条和一键行动按钮；目标切换时做一次 1.1s 金色呼吸
+- 行动分派在 `Hud.goalAction()`：收获/空地 → `bus.emit('world:focus-ripe')`（场景镜头飞过去 + 画圈高亮）；订单 → `ui:flash-orders`（展开并闪烁订单板）；其余直接执行动作或打开对应面板
+- 卡片可折叠；极简模式隐藏；≤1024px 缩到 206px，≤760px 缩到 160px 并隐藏提示与进度条
+
+### 14.7 场景氛围
+
+- **浮空夜空**：`#sky` 层在 canvas 下方，用多层 `radial-gradient` + `linear-gradient` 画星点、云海与地平线暖光；星点缓慢闪烁、云带 46s 漂移。Phaser canvas 保持 `transparent: true`，所以背景不参与相机变换
+- **空栏规划线**：`DecorLayer.syncFences()` 按 `state.animals` 里的种类判断——没有动物的畜栏栅栏 alpha 降到 0.26，只留淡淡的规划线；买进动物后自动恢复完整栅栏。用签名缓存避免每帧遍历
+- **响应式修正**：≤760px 订单板移到目标卡下方并右移 48px 避开 FAB，仓库条上收 130px，避免小屏三处重叠
+
 ---
 
 ## 15. 美术规范
@@ -646,4 +662,4 @@ index.html 0.99kB · css 15.85kB · js 106.99kB · phaser 1478.57kB (gzip 339.68
 
 ---
 
-_文档版本 2.1 · 对应存档版本 v1_
+_文档版本 2.2 · 对应存档版本 v1_

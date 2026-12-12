@@ -8,7 +8,7 @@ import {
   type MapLayout,
   type Zone
 } from '../../data/layout';
-import type { AnimalId } from '../../core/types';
+import type { AnimalId, GameState } from '../../core/types';
 import { TEX, BUILDING_ANCHOR } from '../art/textures';
 import { isoX, isoY, tileCenter } from './IsoGrid';
 import { kindAt, type TerrainGrid } from '../../core/terrain';
@@ -18,11 +18,14 @@ import { mulberry32 } from '../art/pixel';
 export class DecorLayer {
   private objs: Phaser.GameObjects.GameObject[] = [];
   private glows: Array<{ img: Phaser.GameObjects.Image; base: number }> = [];
+  private fences = new Map<AnimalId, Phaser.GameObjects.Image[]>();
+  private fenceSig = '';
 
   constructor(
     private scene: Phaser.Scene,
     layout: MapLayout,
-    terrain: TerrainGrid
+    terrain: TerrainGrid,
+    private state: GameState
   ) {
     this.buildMountains(layout, terrain);
     this.buildLandmarks(layout);
@@ -69,7 +72,7 @@ export class DecorLayer {
 
   /* ---------------- 栅栏 ---------------- */
 
-  private addFence(gx: number, gy: number, dir: 1 | -1, near: boolean): void {
+  private addFence(gx: number, gy: number, dir: 1 | -1, near: boolean, type: AnimalId): void {
     const tx = isoX(gx, gy);
     const ty = isoY(gx, gy);
     const x = tx + (dir > 0 ? TILE_W / 4 : -TILE_W / 4);
@@ -79,23 +82,39 @@ export class DecorLayer {
     // 近侧栅栏压住牲畜，远侧栅栏被牲畜挡住，避免站在栅栏上
     img.setDepth(y + (near ? TILE_H / 2 : 0));
     this.objs.push(img);
+    const list = this.fences.get(type) ?? [];
+    list.push(img);
+    this.fences.set(type, list);
   }
 
-  private fenceZone(z: Zone): void {
+  private fenceZone(z: Zone, type: AnimalId): void {
     for (let gx = z.gx; gx < z.gx + z.w; gx++) {
-      this.addFence(gx, z.gy, 1, false);
-      this.addFence(gx, z.gy + z.h, 1, true);
+      this.addFence(gx, z.gy, 1, false, type);
+      this.addFence(gx, z.gy + z.h, 1, true, type);
     }
     for (let gy = z.gy; gy < z.gy + z.h; gy++) {
-      this.addFence(z.gx, gy, -1, false);
-      this.addFence(z.gx + z.w, gy, -1, true);
+      this.addFence(z.gx, gy, -1, false, type);
+      this.addFence(z.gx + z.w, gy, -1, true, type);
     }
   }
 
   private buildFences(layout: MapLayout): void {
     for (const key of Object.keys(layout.pens) as AnimalId[]) {
       const z = layout.pens[key];
-      if (z) this.fenceZone(z);
+      if (z) this.fenceZone(z, key);
+    }
+    this.syncFences(this.state);
+  }
+
+  /** 空畜栏只留淡淡的规划线，养上动物后才显示完整栅栏 */
+  syncFences(state: GameState): void {
+    const active = new Set(state.animals.map((a) => a.type));
+    const sig = [...active].sort().join(',');
+    if (sig === this.fenceSig) return;
+    this.fenceSig = sig;
+    for (const [type, list] of this.fences) {
+      const alpha = active.has(type) ? 1 : 0.26;
+      for (const img of list) img.setAlpha(alpha);
     }
   }
 
@@ -316,5 +335,7 @@ export class DecorLayer {
     for (const o of this.objs) o.destroy();
     this.objs = [];
     this.glows = [];
+    this.fences.clear();
+    this.fenceSig = '';
   }
 }

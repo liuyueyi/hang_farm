@@ -52,6 +52,14 @@ export class OrdersPanel {
     if (localStorage.getItem('starlit.hud.orders') === 'folded') panel.classList.add('folded');
     this.caret.textContent = panel.classList.contains('folded') ? '▸' : '▾';
 
+    bus.on('ui:flash-orders', () => {
+      if (this.panel.classList.contains('folded')) this.toggle();
+      this.panel.classList.remove('flash');
+      void this.panel.offsetWidth;
+      this.panel.classList.add('flash');
+      window.setTimeout(() => this.panel.classList.remove('flash'), 1500);
+    });
+
     this.rebuild();
   }
 

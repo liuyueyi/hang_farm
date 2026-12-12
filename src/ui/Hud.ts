@@ -21,6 +21,8 @@ import { openSavePanel } from './panels/SavePanel';
 import { openHelpPanel } from './panels/HelpPanel';
 import { openTerritoryPanel } from './panels/TerritoryPanel';
 import { openSpecialistPanel } from './panels/SpecialistPanel';
+import { GoalCard } from './GoalCard';
+import type { GoalAction } from '../data/guide';
 
 /**
  * 顶栏 / 仓库 / 精灵条 / 操作栏
@@ -51,6 +53,7 @@ export class Hud {
   private toolLabel!: HTMLElement;
   private prestigeLabel!: HTMLElement;
   private prestigeDot!: HTMLElement;
+  private goal!: GoalCard;
 
   private invChips = new Map<string, { node: HTMLElement; count: HTMLElement }>();
   private cropBtns = new Map<CropId, HTMLButtonElement>();
@@ -73,6 +76,7 @@ export class Hud {
     this.buildTopbar();
     this.buildSpecStrip();
     this.buildInventory();
+    this.goal = new GoalCard(this.root, this.state, (a) => this.goalAction(a));
     this.buildActionbar();
     this.buildFabs();
     this.applyHudMode();
@@ -236,6 +240,42 @@ export class Hud {
     openTerritoryPanel(this.host, this.state, this.sim, () => this.update(true));
   }
 
+  /** 目标卡的一键行动：直接执行或打开对应面板 */
+  private goalAction(action: GoalAction): void {
+    switch (action) {
+      case 'harvest':
+        bus.emit('world:focus-ripe');
+        break;
+      case 'orders':
+        bus.emit('ui:flash-orders');
+        break;
+      case 'plot':
+        this.run(expandPlot(this.state));
+        break;
+      case 'worker':
+        this.run(hireWorker(this.state));
+        break;
+      case 'specialist':
+        this.openSpecialists('pioneer');
+        break;
+      case 'building':
+        openBuildingPanel(this.host, this.state, this.sim);
+        break;
+      case 'animal':
+        openAnimalPanel(this.host, this.state, this.sim);
+        break;
+      case 'territory':
+        this.openTerritory();
+        break;
+      case 'prestige':
+        openPrestigePanel(this.host, this.state, this.sim);
+        break;
+      case 'market':
+        openMarketPanel(this.host, this.state, this.sim);
+        break;
+    }
+  }
+
   update(force = false): void {
     const s = this.state;
     this.goldValue.textContent = fmt(s.gold);
@@ -252,6 +292,7 @@ export class Hud {
     this.refreshInventory(force);
     this.refreshCrops(force);
     this.refreshSpecialists();
+    this.goal.update(force);
 
     // 农田
     const layout = layoutOf(s);
